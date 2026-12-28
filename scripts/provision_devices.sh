@@ -11,7 +11,7 @@ cd "$(dirname "$0")/.."
 
 COUNT="${1:-3}"
 STACK_NAME="${STACK_NAME:-iot-sensor-platform}"
-export AWS_DEFAULT_REGION="${AWS_REGION:-${AWS_DEFAULT_REGION:-eu-central-1}}"
+export AWS_DEFAULT_REGION="${AWS_REGION:-${AWS_DEFAULT_REGION:-eu-north-1}}"
 
 if ! [[ "$COUNT" =~ ^[0-9]+$ ]] || (( COUNT < 1 || COUNT > 50 )); then
   echo "Cihaz sayisi 1-50 arasinda olmali." >&2

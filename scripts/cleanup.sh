@@ -9,7 +9,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 STACK_NAME="${STACK_NAME:-iot-sensor-platform}"
-export AWS_DEFAULT_REGION="${AWS_REGION:-${AWS_DEFAULT_REGION:-eu-central-1}}"
+export AWS_DEFAULT_REGION="${AWS_REGION:-${AWS_DEFAULT_REGION:-eu-north-1}}"
 ACCOUNT_ID="$(aws sts get-caller-identity --query Account --output text)"
 ARTIFACT_BUCKET="${ARTIFACT_BUCKET:-iot-sensor-artifacts-$ACCOUNT_ID-$AWS_DEFAULT_REGION}"
 
@@ -17,6 +17,7 @@ echo "Silinecekler ($AWS_DEFAULT_REGION, hesap $ACCOUNT_ID):"
 echo "  - certs/ altindaki cihaz sertifikalari ve Thing kayitlari"
 echo "  - CloudFormation yigini: $STACK_NAME (EC2 ve uzerindeki TUM sensor verisi dahil)"
 echo "  - S3 kovasi: $ARTIFACT_BUCKET"
+echo "  - Butce uyarisi: $STACK_NAME-aylik"
 read -r -p "Devam etmek icin 'sil' yazin: " ANSWER
 [[ "$ANSWER" == "sil" ]] || { echo "Vazgecildi."; exit 1; }
 
@@ -46,5 +47,7 @@ aws cloudformation wait stack-delete-complete --stack-name "$STACK_NAME"
 if aws s3api head-bucket --bucket "$ARTIFACT_BUCKET" 2>/dev/null; then
   aws s3 rb "s3://$ARTIFACT_BUCKET" --force
 fi
+
+aws budgets delete-budget --account-id "$ACCOUNT_ID" --budget-name "$STACK_NAME-aylik" 2>/dev/null || true
 
 echo "Temizlik tamam. Konsolda EC2, IoT Core, Lambda ve CloudFormation sayfalarini kontrol edin."

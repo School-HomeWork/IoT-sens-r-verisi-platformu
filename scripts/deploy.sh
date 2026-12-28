@@ -13,7 +13,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 STACK_NAME="${STACK_NAME:-iot-sensor-platform}"
-export AWS_DEFAULT_REGION="${AWS_REGION:-${AWS_DEFAULT_REGION:-eu-central-1}}"
+export AWS_DEFAULT_REGION="${AWS_REGION:-${AWS_DEFAULT_REGION:-eu-north-1}}"
 
 : "${ALERT_EMAIL:?ALERT_EMAIL tanimli olmali (uyari e-postasi adresi)}"
 : "${MY_IP:?MY_IP tanimli olmali (kendi genel IP adresiniz; CloudShell IP adresi DEGIL)}"
@@ -88,11 +88,24 @@ aws cloudformation deploy \
     "TempThreshold=${TEMP_THRESHOLD:-30}" \
     "HumidityThreshold=${HUMIDITY_THRESHOLD:-80}" \
     "AlertCooldownSeconds=${ALERT_COOLDOWN_SECONDS:-300}" \
-    "CreateBudget=${CREATE_BUDGET:-true}" \
-    "MonthlyBudgetUsd=${MONTHLY_BUDGET_USD:-5}" \
     "InfluxPassword=$INFLUX_PASSWORD" \
     "InfluxToken=$INFLUX_TOKEN" \
     "GrafanaAdminPassword=$GRAFANA_ADMIN_PASSWORD"
+
+# --- Maliyet koruması: aylık bütçe uyarısı.
+# CloudFormation'ın bütçe kaynağı her bölgede bulunmadığı için CLI ile oluşturulur.
+if [[ "${CREATE_BUDGET:-true}" == "true" ]]; then
+  BUDGET_NAME="$STACK_NAME-aylik"
+  if aws budgets describe-budget --account-id "$ACCOUNT_ID" --budget-name "$BUDGET_NAME" >/dev/null 2>&1; then
+    echo "Butce uyarisi zaten var: $BUDGET_NAME"
+  elif aws budgets create-budget --account-id "$ACCOUNT_ID" \
+      --budget "BudgetName=$BUDGET_NAME,BudgetLimit={Amount=${MONTHLY_BUDGET_USD:-5},Unit=USD},TimeUnit=MONTHLY,BudgetType=COST" \
+      --notifications-with-subscribers "Notification={NotificationType=ACTUAL,ComparisonOperator=GREATER_THAN,Threshold=80,ThresholdType=PERCENTAGE},Subscribers=[{SubscriptionType=EMAIL,Address=$ALERT_EMAIL}]"; then
+    echo "Butce uyarisi olusturuldu: $BUDGET_NAME (aylik ${MONTHLY_BUDGET_USD:-5} USD, %80'de e-posta)"
+  else
+    echo "UYARI: Butce olusturulamadi. Billing > Budgets sayfasindan elle olusturun." >&2
+  fi
+fi
 
 echo
 echo "=== Yigin ciktilari ==="

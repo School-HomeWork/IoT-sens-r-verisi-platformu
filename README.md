@@ -8,7 +8,7 @@ Simüle edilmiş sıcaklık ve nem sensörlerinden gelen verileri MQTT ile bulut
 | **Öğrenci** | Ibrahim Ali Mohammed — 9221118096 |
 | **Üniversite** | Samsun Üniversitesi |
 | **Depo** | <https://github.com/School-HomeWork/IoT-sens-r-verisi-platformu> |
-| **Bulut sağlayıcı** | AWS, `eu-central-1` (Frankfurt) |
+| **Bulut sağlayıcı** | AWS, `eu-north-1` (Stockholm) |
 | **Teknolojiler** | MQTT, AWS IoT Core, AWS Lambda, InfluxDB 2, Grafana, DynamoDB, SNS, CloudFormation |
 
 > Bu belge aynı zamanda proje raporudur. Demo videosu: `[VİDEO BAĞLANTISI EKLENECEK]`
@@ -163,7 +163,7 @@ docker-compose.yml  InfluxDB + Grafana (EC2'de) ve yerel mod servisleri
 
 **Ön koşullar:** bir AWS hesabı ve bu deponun GitHub'da herkese açık bir kopyası (EC2 açılırken depoyu klonlar). Bilgisayara hiçbir şey kurmak gerekmez; komutlar tarayıcıdaki **AWS CloudShell** içinde çalıştırılır.
 
-1. AWS konsolunda bölgeyi **Frankfurt (eu-central-1)** seçin ve CloudShell'i açın.
+1. AWS konsolunda bölgeyi **Stockholm (eu-north-1)** seçin ve CloudShell'i açın. (AWS'nin ücretsiz planı bu hesabı Stockholm bölgesine atadığı için o kullanıldı; betikler CloudShell'in açıldığı bölgeye kurulum yapar, başka bir bölge de seçilebilir.)
 
 2. Depoyu klonlayın:
 
@@ -185,7 +185,7 @@ docker-compose.yml  InfluxDB + Grafana (EC2'de) ve yerel mod servisleri
    ./scripts/deploy.sh
    ```
 
-   Betik; parolaları üretir, Lambda kodunu paketler, CloudFormation yığınını oluşturur ve sonunda Grafana adresini yazdırır.
+   Betik; parolaları üretir, Lambda kodunu paketler, CloudFormation yığınını ve bütçe uyarısını oluşturur, sonunda Grafana adresini yazdırır.
 
 5. `ALERT_EMAIL` adresine gelen **Subscription Confirmation** e-postasındaki bağlantıya tıklayın. Onaylanmazsa uyarı e-postaları gelmez.
 
@@ -199,7 +199,7 @@ docker-compose.yml  InfluxDB + Grafana (EC2'de) ve yerel mod servisleri
 
    ```bash
    pip install --user -r requirements.txt
-   python3 simulator/simulator.py --mode aws --host <UÇ_NOKTA>-ats.iot.eu-central-1.amazonaws.com \
+   python3 simulator/simulator.py --mode aws --host <UÇ_NOKTA>-ats.iot.eu-north-1.amazonaws.com \
        --cert-dir certs --ca certs/AmazonRootCA1.pem --devices 3 \
        --spike-device dev-02 --spike-after 90 --spike-duration 60
    ```
@@ -359,7 +359,7 @@ Eşikler ve bekleme süresi `deploy.sh` çalıştırılırken `TEMP_THRESHOLD`, 
 
 Uçtan uca test 3 cihazla 0,2 saniye aralıkla 2,5 saniye yayın yapar ve şunları doğrular: broker'ın onayladığı her mesaj veritabanına yazılmıştır, hiçbir cihazın sıra numarasında boşluk yoktur (mesaj kaybı yok) ve eşiği aşan tek cihaz için tam olarak bir uyarı üretilmiştir.
 
-CloudFormation şablonu `cfn-lint` ile `eu-central-1` bölgesi için denetlenmiştir; paketlenmiş şablonda hata veya uyarı yoktur.
+CloudFormation şablonu `cfn-lint` ile `eu-north-1` bölgesi için denetlenmiştir; paketlenmiş şablonda hata veya uyarı yoktur.
 
 ### 10.2 AWS üzerindeki ölçümler
 
@@ -386,7 +386,7 @@ Aşağıdaki fiyatlar yaklaşık liste fiyatlarıdır ve bölgeye, tarihe ve hes
 
 | Kalem | Birim fiyat (yaklaşık) | 3 günlük demo | 30 gün kesintisiz |
 |---|---|---|---|
-| EC2 t3.micro | 0,012 USD / saat | 0,86 | 8,64 |
+| EC2 t3.micro | 0,011 USD / saat | 0,79 | 7,92 |
 | Genel IPv4 adresi | 0,005 USD / saat | 0,36 | 3,60 |
 | EBS gp3, 16 GB | 0,10 USD / GB-ay | 0,16 | 1,60 |
 | IoT Core mesajlaşma | 1,00 USD / milyon mesaj | 0,16 | 1,56 |
@@ -394,13 +394,13 @@ Aşağıdaki fiyatlar yaklaşık liste fiyatlarıdır ve bölgeye, tarihe ve hes
 | IoT Core kurallar | 0,15 USD / milyon tetikleme + 0,15 USD / milyon eylem | 0,05 | 0,47 |
 | Lambda (128 MB, ~100 ms varsayımı) | 0,20 USD / milyon istek + süre | 0,06 | 0,63 |
 | DynamoDB, SNS, CloudWatch Logs | kullanım çok düşük | < 0,05 | < 0,50 |
-| **Toplam (yaklaşık)** | | **≈ 1,7 USD** | **≈ 17 USD** |
+| **Toplam (yaklaşık)** | | **≈ 1,6 USD** | **≈ 16 USD** |
 
 Maliyetin yaklaşık dörtte üçü sürekli çalışan sunucudan (EC2 + IP adresi + disk) gelir; mesaj başına ücretlenen sunucusuz bileşenlerin payı küçüktür.
 
 **Maliyeti düşürmek için alınan önlemler**
 
-- Şablon, aylık 5 USD sınırının %80'ine ulaşıldığında e-posta gönderen bir **AWS Budgets** uyarısı oluşturur.
+- Kurulum betiği, aylık 5 USD sınırının %80'ine ulaşıldığında e-posta gönderen bir **AWS Budgets** uyarısı oluşturur.
 - InfluxDB ve Grafana tek bir t3.micro üzerinde çalışır; yönetilen sürümleri kullanılmadı.
 - CloudWatch kayıtları 14 gün, InfluxDB verisi 30 gün saklanır.
 - NAT Gateway kullanılmadı: `ingest` Lambda'sı VPC içinde yalnızca InfluxDB ile konuşur, internete çıkması gerekmez.
@@ -424,7 +424,7 @@ Maliyetin yaklaşık dörtte üçü sürekli çalışan sunucudan (EC2 + IP adre
 ./scripts/cleanup.sh
 ```
 
-Betik onay ister, ardından sırasıyla cihaz sertifikalarını ve *Thing* kayıtlarını, CloudFormation yığınını (EC2, Lambda, IoT kuralları, DynamoDB, SNS, kayıt grupları, bütçe) ve Lambda paketlerinin durduğu S3 kovasını siler. Sıra önemlidir: IoT politikası bir sertifikaya bağlıyken silinemez.
+Betik onay ister, ardından sırasıyla cihaz sertifikalarını ve *Thing* kayıtlarını, CloudFormation yığınını (EC2, Lambda, IoT kuralları, DynamoDB, SNS, kayıt grupları), Lambda paketlerinin durduğu S3 kovasını ve bütçe uyarısını siler. Sıra önemlidir: IoT politikası bir sertifikaya bağlıyken silinemez.
 
 Betik bittikten sonra konsolda EC2, IoT Core, Lambda ve CloudFormation sayfalarının boş olduğu kontrol edilmelidir.
 

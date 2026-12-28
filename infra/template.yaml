@@ -14,8 +14,6 @@ Metadata:
         Parameters: [RepoUrl, RepoBranch, InstanceType, LatestAmiId, InfluxPassword, InfluxToken, GrafanaAdminPassword]
       - Label: { default: Uyarilar }
         Parameters: [AlertEmail, TempThreshold, HumidityThreshold, AlertCooldownSeconds]
-      - Label: { default: Maliyet }
-        Parameters: [CreateBudget, MonthlyBudgetUsd]
 
 Parameters:
   VpcId:
@@ -65,7 +63,7 @@ Parameters:
     Description: Grafana admin parolasi (harf, rakam, - ve _).
   AlertEmail:
     Type: String
-    Description: Esik uyarilarinin ve butce uyarisinin gidecegi e-posta adresi.
+    Description: Esik uyarilarinin gidecegi e-posta adresi.
     AllowedPattern: ^[^@\s]+@[^@\s]+\.[^@\s]+$
   TempThreshold:
     Type: Number
@@ -82,19 +80,9 @@ Parameters:
     Default: 300
     MinValue: 0
     Description: Ayni cihaz icin iki uyari e-postasi arasindaki en kisa sure (saniye).
-  CreateBudget:
-    Type: String
-    Default: "true"
-    AllowedValues: ["true", "false"]
-    Description: Hesap icin aylik butce uyarisi olusturulsun mu? (Ogrenci laboratuvar hesaplarinda izin yoksa false yapin.)
-  MonthlyBudgetUsd:
-    Type: Number
-    Default: 5
-    MinValue: 1
-    Description: Aylik butce siniri (USD). %80'ine ulasilinca e-posta gider.
 
-Conditions:
-  WithBudget: !Equals [!Ref CreateBudget, "true"]
+# Not: aylik butce uyarisi (AWS Budgets) bu sablonda degil, scripts/deploy.sh icinde
+# olusturulur; AWS::Budgets::Budget kaynak turu her bolgede (or. eu-north-1) yoktur.
 
 Resources:
   # ---------------------------------------------------------------------------
@@ -443,30 +431,6 @@ Resources:
       Principal: iot.amazonaws.com
       SourceAccount: !Ref AWS::AccountId
       SourceArn: !GetAtt ThresholdRule.Arn
-
-  # ---------------------------------------------------------------------------
-  # Maliyet korumasi
-  # ---------------------------------------------------------------------------
-  MonthlyBudget:
-    Type: AWS::Budgets::Budget
-    Condition: WithBudget
-    Properties:
-      Budget:
-        BudgetName: !Sub ${AWS::StackName}-aylik
-        BudgetType: COST
-        TimeUnit: MONTHLY
-        BudgetLimit:
-          Amount: !Ref MonthlyBudgetUsd
-          Unit: USD
-      NotificationsWithSubscribers:
-        - Notification:
-            NotificationType: ACTUAL
-            ComparisonOperator: GREATER_THAN
-            Threshold: 80
-            ThresholdType: PERCENTAGE
-          Subscribers:
-            - SubscriptionType: EMAIL
-              Address: !Ref AlertEmail
 
 Outputs:
   GrafanaUrl:

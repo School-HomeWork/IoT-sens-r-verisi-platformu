@@ -12,7 +12,7 @@ tam olarak buna izin verir.
 
 Örnekler:
   python simulator/simulator.py --mode local --host localhost --devices 3
-  python simulator/simulator.py --mode aws --host xxxx-ats.iot.eu-central-1.amazonaws.com \\
+  python simulator/simulator.py --mode aws --host xxxx-ats.iot.eu-north-1.amazonaws.com \\
       --cert-dir certs --devices 3 --spike-device dev-02 --spike-after 60 --spike-duration 45
 """
 

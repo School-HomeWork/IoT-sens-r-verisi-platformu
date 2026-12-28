@@ -4,7 +4,7 @@ Bu dosya teslim için bir çalışma notudur: video akışı, teslim kontrol lis
 
 ## 1. Teslim kontrol listesi
 
-- [ ] AWS hesabında bütçe uyarısı var (şablon oluşturur; Billing → Budgets'tan doğrulayın)
+- [ ] AWS hesabında bütçe uyarısı var (kurulum betiği oluşturur; Billing → Budgets'tan doğrulayın)
 - [ ] Depo GitHub'da, bağlantı danışmanla paylaşıldı
 - [ ] Sistem AWS'de çalıştırıldı, pano veri gösteriyor
 - [ ] Uyarı e-postası geldi

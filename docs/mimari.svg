@@ -12,7 +12,7 @@
 
   <!-- AWS sınırı -->
   <rect x="250" y="40" width="650" height="510" rx="10" fill="#f8fafc" stroke="#f59e0b" stroke-width="2"/>
-  <text x="266" y="64" font-weight="bold" fill="#b45309">AWS  ·  eu-central-1 (Frankfurt)</text>
+  <text x="266" y="64" font-weight="bold" fill="#b45309">AWS  ·  eu-north-1 (Stockholm)</text>
 
   <!-- Simülatör -->
   <rect x="20" y="195" width="185" height="120" rx="8" fill="#eff6ff" stroke="#2563eb" stroke-width="1.5"/>
