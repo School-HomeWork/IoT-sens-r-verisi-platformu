@@ -9,7 +9,7 @@ Bu dosya teslim için bir çalışma notudur: video akışı, teslim kontrol lis
 - [ ] Sistem AWS'de çalıştırıldı, pano veri gösteriyor
 - [ ] Uyarı e-postası geldi
 - [ ] `docs/screenshots/` altındaki 10 görüntü eklendi
-- [ ] README'deki `[DOLDURULACAK]` alanları (ölçümler, harcama, video bağlantısı) dolduruldu
+- [ ] README'deki `[AWS kurulumundan sonra]` alanları (AWS ölçümleri, harcama) dolduruldu
 - [ ] README'deki yapay zekâ kullanım beyanı kendi katkınızla tamamlandı
 - [ ] Rapor PDF olarak LMS'e yüklendi
 - [ ] 8–10 dakikalık video kendi sesinizle kaydedildi
@@ -29,6 +29,21 @@ Video kendi sesinizle anlatılmalı ve kodun bir bölümü açıklanmalıdır. K
 | 6:30–8:00 | Grafana + e-posta kutusu | 90. saniyede `dev-02` eşiği aşar: panoda kırmızıya dönüşü, eşik çizgisini ve gelen e-postayı gösterin. 60 saniyede yalnızca bir e-posta geldiğini vurgulayın. |
 | 8:00–9:00 | README güvenlik ve maliyet bölümleri | Cihaz başına sertifika, en az yetki, kapalı portlar. Maliyetin çoğunun EC2 olduğunu ve bütçe uyarısını anlatın. |
 | 9:00–9:30 | Terminal: `./scripts/cleanup.sh` | Kaynakların silindiğini gösterin. Sınırlamalardan birini ve nasıl geliştirileceğini söyleyin. |
+
+### Yerel modla kayıt (AWS kurulumu yapılmadan)
+
+AWS hesabının doğrulaması sürerken video yerel sistemle çekilebilir. Kayıttan önce `docker-compose --profile local up -d` ile sistemi yeniden başlatın; `dev-02` başlangıçtan 90 saniye sonra 60 saniyeliğine eşiği aşar.
+
+| Süre | Ekran | Anlatılacak |
+|---|---|---|
+| 0:00–0:45 | README başlığı ve mimari diyagram | Kendinizi tanıtın, projenin amacını söyleyin. AWS kurulumunun hesap doğrulamasını beklediğini, videonun yerel modu gösterdiğini baştan belirtin. |
+| 0:45–2:15 | Mimari diyagram | AWS mimarisini anlatın; ardından yerel modda hangi parçanın neyin yerini tuttuğunu söyleyin: Mosquitto ↔ IoT Core, `local/bridge.py` ↔ IoT kuralları, InfluxDB ve Grafana aynı. |
+| 2:15–3:00 | Terminal: `docker-compose ps`, `docker-compose logs -f simulator` | Beş konteyneri ve cihazların yayın yaptığını gösterin. |
+| 3:00–4:30 | Grafana panosu (`http://localhost:3000`) | Panelleri tek tek açıklayın; cihaz seçicisini kullanın. |
+| 4:30–6:30 | Kod: `functions/ingest/app.py`, `functions/alert/app.py`, `infra/template.yaml` içindeki iki kural | **Kod açıklaması.** `to_line_protocol` doğrulaması; `claim_alert_slot` koşullu yazması; kuralların SQL'i. |
+| 6:30–8:00 | Grafana + `docker-compose logs bridge` | Eşik aşımını panoda ve köprü kaydındaki tek `UYARI:` satırında gösterin. |
+| 8:00–9:00 | README bölüm 10.2 ve `pytest` çıktısı | Ölçümleri (kayıp, gecikme) ve 43 testin geçtiğini gösterin. |
+| 9:00–9:45 | README güvenlik ve maliyet bölümleri | Cihaz başına sertifika, en az yetki, tahmini maliyet; AWS'ye kurulunca yapılacaklar. |
 
 ## 3. Olası mülakat soruları
 

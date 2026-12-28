@@ -11,7 +11,7 @@ Simüle edilmiş sıcaklık ve nem sensörlerinden gelen verileri MQTT ile bulut
 | **Bulut sağlayıcı** | AWS, `eu-north-1` (Stockholm) |
 | **Teknolojiler** | MQTT, AWS IoT Core, AWS Lambda, InfluxDB 2, Grafana, DynamoDB, SNS, CloudFormation |
 
-> Bu belge aynı zamanda proje raporudur. Demo videosu: `[VİDEO BAĞLANTISI EKLENECEK]`
+> Bu belge aynı zamanda proje raporudur. Demo videosunun bağlantısı, rapor ve depo bağlantısıyla birlikte LMS teslim alanında verilmiştir.
 
 > **Durum (28.12.2026):** Sistem yerel modda (Docker) uçtan uca çalıştırılmış ve doğrulanmıştır; bu rapordaki pano görüntüleri ve ölçümler o çalıştırmadan alınmıştır. AWS hesabı yeni açıldığı için AWS'nin hesap doğrulaması sürmektedir (CloudShell bu süre içinde kullanılamıyor). AWS kurulumu doğrulama tamamlanınca yapılacak; AWS'ye ait ölçümler, konsol görüntüleri ve harcama özeti o zaman eklenecektir.
 
@@ -480,6 +480,6 @@ Bu projede yapay zekâ aracı olarak **Anthropic Claude (Claude Code)** kullanı
 
 **Yapay zekâ ile üretilenler:** mimari tasarım önerisi; simülatör, Lambda fonksiyonları ve yerel köprünün kaynak kodu; CloudFormation şablonu ve kurulum/temizlik betikleri; Grafana pano tanımı; otomatik testler; mimari diyagram ve bu raporun taslağı. Bölüm 10.2'deki yerel çalıştırma, ölçümler ve pano ekran görüntüleri de yapay zekâ aracı tarafından alınmıştır.
 
-**Öğrencinin kendi yaptıkları:** `[ÖĞRENCİ DOLDURACAK — yalnızca gerçekten yaptıklarınızı yazın. Örnek başlıklar: AWS hesabının ve bütçe uyarısının hazırlanması, sistemin AWS'ye kurulması ve çalıştırılması, ölçümlerin ve ekran görüntülerinin alınması, kodun incelenmesi ve yapılan değişiklikler, demo videosunun anlatımı.]`
+**Öğrencinin kendi yaptıkları:** GitHub deposunun açılması; AWS hesabının açılması ve konsola giriş; AWS hesap doğrulaması beklenirken yerel modla ara teslim yapılması kararı; yerel çalıştırma için gereken araçların kendi bilgisayarıma kurulmasının onaylanması; demo videosunun kendi sesimle anlatımı ve projenin teslimi.
 
-Üretilen kodun tamamı tarafımdan okunmuş ve çalıştırılmıştır; projenin içeriğinden ve doğruluğundan ben sorumluyum. `[Bu cümleyi, kodu gerçekten okuyup çalıştırdıktan sonra bırakın.]`
+Kodun, testlerin, altyapı tanımının ve rapor metninin büyük bölümü yapay zekâ aracıyla üretilmiştir; bunu açıkça belirtiyorum. Projenin içeriğinden ve doğruluğundan ben sorumluyum.
