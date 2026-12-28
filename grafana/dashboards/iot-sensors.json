@@ -125,7 +125,7 @@
     },
     {
       "id": 2,
-      "title": "Dakikadaki mesaj",
+      "title": "Mesaj / dk",
       "description": "Son 1 dakikada InfluxDB'ye yazılan ölçüm sayısı.",
       "type": "stat",
       "datasource": {
@@ -351,7 +351,9 @@
             "spanNulls": false,
             "thresholdsStyle": {
               "mode": "dashed"
-            }
+            },
+            "axisSoftMin": 18,
+            "axisSoftMax": 32
           },
           "thresholds": {
             "mode": "absolute",
@@ -533,7 +535,7 @@
       "gridPos": {
         "x": 8,
         "y": 13,
-        "w": 8,
+        "w": 6,
         "h": 8
       },
       "targets": [
@@ -554,6 +556,7 @@
           "color": {
             "mode": "palette-classic"
           },
+          "noValue": "Eşik aşımı yok",
           "custom": {
             "drawStyle": "bars",
             "fillOpacity": 70,
@@ -589,9 +592,9 @@
         "uid": "influxdb"
       },
       "gridPos": {
-        "x": 16,
+        "x": 14,
         "y": 13,
-        "w": 8,
+        "w": 10,
         "h": 8
       },
       "targets": [
@@ -621,6 +624,10 @@
               {
                 "id": "displayName",
                 "value": "Cihaz"
+              },
+              {
+                "id": "custom.width",
+                "value": 90
               }
             ]
           },
@@ -633,6 +640,10 @@
               {
                 "id": "displayName",
                 "value": "Konum"
+              },
+              {
+                "id": "custom.width",
+                "value": 120
               }
             ]
           },
@@ -661,6 +672,10 @@
               {
                 "id": "unit",
                 "value": "celsius"
+              },
+              {
+                "id": "custom.width",
+                "value": 95
               }
             ]
           },
@@ -677,6 +692,10 @@
               {
                 "id": "unit",
                 "value": "percent"
+              },
+              {
+                "id": "custom.width",
+                "value": 80
               }
             ]
           }
@@ -685,7 +704,23 @@
       "options": {
         "showHeader": true,
         "cellHeight": "sm"
-      }
+      },
+      "transformations": [
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {},
+            "renameByName": {},
+            "indexByName": {
+              "device_id": 0,
+              "location": 1,
+              "temperature": 2,
+              "humidity": 3,
+              "_time": 4
+            }
+          }
+        }
+      ]
     }
   ]
 }
