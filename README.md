@@ -13,6 +13,8 @@ Simüle edilmiş sıcaklık ve nem sensörlerinden gelen verileri MQTT ile bulut
 
 > Bu belge aynı zamanda proje raporudur. Demo videosu: `[VİDEO BAĞLANTISI EKLENECEK]`
 
+> **Durum (28.12.2026):** Sistem yerel modda (Docker) uçtan uca çalıştırılmış ve doğrulanmıştır; bu rapordaki pano görüntüleri ve ölçümler o çalıştırmadan alınmıştır. AWS hesabı yeni açıldığı için AWS'nin hesap doğrulaması sürmektedir (CloudShell bu süre içinde kullanılamıyor). AWS kurulumu doğrulama tamamlanınca yapılacak; AWS'ye ait ölçümler, konsol görüntüleri ve harcama özeti o zaman eklenecektir.
+
 ## İçindekiler
 
 1. [Amaç](#1-amaç)
@@ -149,7 +151,7 @@ simulator/        Sensör simülatörü (model.py: değer üretimi, simulator.py
 functions/ingest/ Lambda: IoT mesajı -> InfluxDB line protocol -> HTTP yazma
 functions/alert/  Lambda: eşik denetimi, DynamoDB ile bekleme süresi, SNS e-postası
 infra/            CloudFormation şablonu (tüm AWS kaynakları)
-scripts/          deploy.sh, provision_devices.sh, cleanup.sh, report_metrics.py
+scripts/          deploy.sh, provision_devices.sh, cleanup.sh, report_metrics.py, build_report_pdf.py
 grafana/          Veri kaynağı ve pano tanımları (otomatik yüklenir)
 local/            Bulutsuz yerel mod: Mosquitto ayarı ve IoT kurallarını taklit eden köprü
 tests/            Birim testleri ve uçtan uca testler (pytest)
@@ -223,7 +225,7 @@ Geliştirme ve deneme için aynı sistem Docker ile yerelde çalışır. IoT Cor
 cp .env.example .env
 ```
 
-`.env` içindeki parola ve token değerlerini değiştirdikten sonra:
+`.env` içindeki parola ve token değerlerini değiştirdikten sonra (Docker Desktop ya da `colima` ile):
 
 ```bash
 docker compose --profile local up --build
@@ -248,7 +250,7 @@ Pano [grafana/dashboards/iot-sensors.json](grafana/dashboards/iot-sensors.json) 
 | Panel | Gösterdiği |
 |---|---|
 | Aktif cihaz | Son 2 dakikada veri gönderen cihaz sayısı |
-| Dakikadaki mesaj | Son 1 dakikada veritabanına yazılan ölçüm sayısı |
+| Mesaj / dk | Son 1 dakikada veritabanına yazılan ölçüm sayısı |
 | Son sıcaklık / Son nem | Her cihazın en güncel değeri; eşik üstünde kırmızıya döner |
 | Sıcaklık, Nem (zaman serisi) | Cihaz başına çizgi; kesikli kırmızı çizgi uyarı eşiğidir |
 | Uçtan uca gecikme | Ölçüm anından veritabanına yazılana kadar geçen süre (ms) |
@@ -265,9 +267,14 @@ from(bucket: "sensors")
   |> aggregateWindow(every: v.windowPeriod, fn: mean, createEmpty: false)
 ```
 
-**Ekran görüntüleri** (AWS üzerinde çalışırken alınıp `docs/screenshots/` klasörüne eklenecek):
+**Ekran görüntüleri** (yerel modda, 3 sanal cihazla alınmıştır):
+
+Normal durum: bütün değerler eşiğin altında.
 
 ![Grafana canlı pano](docs/screenshots/01-grafana-pano.png)
+
+Eşik aşımı: `dev-02` 30 °C eşiğini aşıyor; değer kırmızıya dönüyor, eğri kesikli eşik çizgisinin üstüne çıkıyor.
+
 ![Eşik aşımı sırasında pano](docs/screenshots/02-grafana-esik-asimi.png)
 
 ## 7. Eşik uyarı kuralı
@@ -307,8 +314,13 @@ E-posta gönderimi başarısız olursa fonksiyon bekleme süresi kaydını geri 
 
 Eşikler ve bekleme süresi `deploy.sh` çalıştırılırken `TEMP_THRESHOLD`, `HUMIDITY_THRESHOLD` ve `ALERT_COOLDOWN_SECONDS` ortam değişkenleriyle değiştirilebilir.
 
-![Uyarı e-postası](docs/screenshots/03-uyari-eposta.png)
-![IoT Core kuralı](docs/screenshots/04-iot-kural.png)
+**Yerel modda gözlenen davranış.** Yerel modda kuralın yerini köprü alır ve e-posta yerine kayda bir uyarı satırı yazar. `dev-02` 60 saniye boyunca eşiğin üstünde kaldığında (12 ölçüm) yalnızca bir uyarı üretilmiştir:
+
+```
+2026-12-28T12:15:13Z UYARI: dev-02 eşiği aştı -> 38.18 °C, %23.68 (bulutta bu noktada SNS e-postası gider)
+```
+
+IoT Core kuralının ve gelen e-postanın görüntüleri AWS kurulumundan sonra eklenecektir.
 
 ## 8. Güvenlik
 
@@ -361,24 +373,38 @@ Uçtan uca test 3 cihazla 0,2 saniye aralıkla 2,5 saniye yayın yapar ve şunla
 
 CloudFormation şablonu `cfn-lint` ile `eu-north-1` bölgesi için denetlenmiştir; paketlenmiş şablonda hata veya uyarı yoktur.
 
-### 10.2 AWS üzerindeki ölçümler
+### 10.2 Yerel çalıştırma sonuçları (Docker)
 
-> Bu bölüm sistem AWS'de çalıştırıldıktan sonra doldurulacaktır. Tablo, EC2 üzerinde `sudo python3 scripts/report_metrics.py --minutes 30` komutunun çıktısıdır.
+Sistem 28.12.2026 tarihinde yerel modda çalıştırıldı: Mosquitto, köprü, InfluxDB 2.7, Grafana 11.4 ve 3 cihazlı simülatör (5 saniye aralık). Aşağıdaki tablo, 10 dakikalık kesintisiz bir pencere için `python3 scripts/report_metrics.py --minutes 10` komutunun çıktısıdır.
+
+| Cihaz | Alınan | Beklenen | Kayıp % | Gecikme p50 (ms) | Gecikme p95 (ms) | En yüksek (ms) |
+|---|---|---|---|---|---|---|
+| dev-01 | 120 | 120 | 0,00 | 2 | 11 | 26 |
+| dev-02 | 120 | 120 | 0,00 | 8 | 19 | 46 |
+| dev-03 | 120 | 120 | 0,00 | 9 | 24 | 49 |
+
+Gözlemler:
+
+- **Mesaj kaybı yok:** 360 mesajın tamamı veritabanına yazıldı; hiçbir cihazın sıra numarasında boşluk yok. Çalıştırmanın tamamında köprü 525 ölçüm yazdı, hiçbirini reddetmedi.
+- **Gecikme:** Ölçüm anından veritabanına yazmaya kadar geçen süre ortanca 2–9 ms, en yüksek 49 ms. Bu değerler aynı makinedeki yerel ağ içindir; AWS'de internet üzerinden TLS bağlantısı ve Lambda çağrısı ekleneceği için daha yüksek olması beklenir.
+- **Uyarı kuralı:** `dev-02` 60 saniye boyunca (12 ölçüm) eşiğin üstünde kaldı ve tam olarak bir uyarı üretildi; bekleme süresi çalışıyor.
+- **Pano:** Veri kaynağı ve pano elle kurulum yapılmadan otomatik yüklendi; panellerin tamamı veri gösterdi (bkz. [Canlı panel](#6-canlı-panel)).
+- **Bellek kullanımı:** InfluxDB yaklaşık 88 MB, Grafana yaklaşık 93 MB. İkisi birlikte 1 GB bellekli bir t3.micro sunucuya sığar.
+
+### 10.3 AWS üzerindeki ölçümler
+
+> AWS hesabının doğrulaması sürdüğü için bu bölüm henüz doldurulamamıştır. Tablo, AWS kurulumundan sonra EC2 üzerinde `sudo python3 scripts/report_metrics.py --minutes 30` komutunun çıktısıyla doldurulacaktır.
 
 | Ölçüm | Değer |
 |---|---|
-| Test süresi ve cihaz sayısı | `[DOLDURULACAK]` |
-| Gönderilen / veritabanına yazılan mesaj | `[DOLDURULACAK]` |
-| Mesaj kaybı (%) | `[DOLDURULACAK]` |
-| Uçtan uca gecikme, ortanca / p95 (ms) | `[DOLDURULACAK]` |
-| Eşik aşımından e-postanın gelmesine kadar geçen süre | `[DOLDURULACAK]` |
-| 60 saniyelik eşik aşımında gelen e-posta sayısı (beklenen: 1) | `[DOLDURULACAK]` |
+| Test süresi ve cihaz sayısı | `[AWS kurulumundan sonra]` |
+| Gönderilen / veritabanına yazılan mesaj | `[AWS kurulumundan sonra]` |
+| Mesaj kaybı (%) | `[AWS kurulumundan sonra]` |
+| Uçtan uca gecikme, ortanca / p95 (ms) | `[AWS kurulumundan sonra]` |
+| Eşik aşımından e-postanın gelmesine kadar geçen süre | `[AWS kurulumundan sonra]` |
+| 60 saniyelik eşik aşımında gelen e-posta sayısı (beklenen: 1) | `[AWS kurulumundan sonra]` |
 
-**Konsol ekran görüntüleri**
-
-![CloudFormation yığını](docs/screenshots/05-cloudformation.png)
-![IoT Core cihazları](docs/screenshots/06-iot-things.png)
-![Lambda izleme grafikleri](docs/screenshots/07-lambda-monitor.png)
+Konsol ekran görüntüleri (CloudFormation yığını, IoT Core cihazları, Lambda izleme grafikleri) AWS kurulumundan sonra eklenecektir; liste [docs/screenshots/README.md](docs/screenshots/README.md) dosyasındadır.
 
 ## 11. Maliyet
 
@@ -408,15 +434,12 @@ Maliyetin yaklaşık dörtte üçü sürekli çalışan sunucudan (EC2 + IP adre
 
 **Gerçekleşen harcama**
 
-> Demo tamamlandıktan sonra Billing → Cost Explorer'dan alınacaktır.
+Bu raporun yazıldığı tarihte (28.12.2026) AWS'de henüz kaynak oluşturulmamıştır; harcama 0 USD'dir. Hesap AWS'nin ücretsiz planındadır (100 USD kredi; bu planda karttan ücret çekilmez). AWS kurulumu yapıldıktan sonra bu bölüm Billing sayfasındaki gerçek değerlerle güncellenecektir.
 
 | | |
 |---|---|
-| Kaynakların çalıştığı süre | `[DOLDURULACAK]` |
-| Toplam harcama | `[DOLDURULACAK]` |
-
-![Harcama özeti](docs/screenshots/08-harcama-ozeti.png)
-![Bütçe uyarısı](docs/screenshots/09-butce-uyarisi.png)
+| Kaynakların çalıştığı süre | `[AWS kurulumundan sonra]` |
+| Toplam harcama | `[AWS kurulumundan sonra]` |
 
 ## 12. Kaynakların silinmesi
 
@@ -428,7 +451,7 @@ Betik onay ister, ardından sırasıyla cihaz sertifikalarını ve *Thing* kayı
 
 Betik bittikten sonra konsolda EC2, IoT Core, Lambda ve CloudFormation sayfalarının boş olduğu kontrol edilmelidir.
 
-![Silme sonrası CloudFormation](docs/screenshots/10-temizlik.png)
+Yerel modda çalışan konteynerleri ve verilerini silmek için: `docker compose --profile local down -v`
 
 ## 13. Sınırlamalar ve geliştirme fikirleri
 
@@ -455,7 +478,7 @@ Betik bittikten sonra konsolda EC2, IoT Core, Lambda ve CloudFormation sayfalar�
 
 Bu projede yapay zekâ aracı olarak **Anthropic Claude (Claude Code)** kullanılmıştır.
 
-**Yapay zekâ yardımıyla üretilenler:** mimari tasarım önerisi; simülatör, Lambda fonksiyonları ve yerel köprünün kaynak kodu; CloudFormation şablonu ve kurulum/temizlik betikleri; Grafana pano tanımı; otomatik testler; mimari diyagram ve bu raporun ilk taslağı.
+**Yapay zekâ ile üretilenler:** mimari tasarım önerisi; simülatör, Lambda fonksiyonları ve yerel köprünün kaynak kodu; CloudFormation şablonu ve kurulum/temizlik betikleri; Grafana pano tanımı; otomatik testler; mimari diyagram ve bu raporun taslağı. Bölüm 10.2'deki yerel çalıştırma, ölçümler ve pano ekran görüntüleri de yapay zekâ aracı tarafından alınmıştır.
 
 **Öğrencinin kendi yaptıkları:** `[ÖĞRENCİ DOLDURACAK — yalnızca gerçekten yaptıklarınızı yazın. Örnek başlıklar: AWS hesabının ve bütçe uyarısının hazırlanması, sistemin AWS'ye kurulması ve çalıştırılması, ölçümlerin ve ekran görüntülerinin alınması, kodun incelenmesi ve yapılan değişiklikler, demo videosunun anlatımı.]`
 
