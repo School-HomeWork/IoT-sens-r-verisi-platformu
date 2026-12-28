@@ -1,0 +1,12 @@
+# grafana/dashboards altındaki JSON panoları otomatik yükler.
+apiVersion: 1
+
+providers:
+  - name: iot
+    folder: IoT
+    type: file
+    disableDeletion: true
+    allowUiUpdates: false
+    updateIntervalSeconds: 30
+    options:
+      path: /etc/grafana/dashboards

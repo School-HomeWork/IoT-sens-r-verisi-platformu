@@ -1,0 +1,18 @@
+# Grafana açılırken InfluxDB veri kaynağını otomatik tanımlar (elle kurulum yok).
+apiVersion: 1
+
+datasources:
+  - name: InfluxDB
+    uid: influxdb
+    type: influxdb
+    access: proxy
+    url: http://influxdb:8086
+    isDefault: true
+    editable: false
+    jsonData:
+      version: Flux
+      organization: iot
+      defaultBucket: sensors
+    secureJsonData:
+      # Değer konteynerin ortam değişkeninden okunur; dosyada token yoktur.
+      token: $INFLUX_TOKEN
