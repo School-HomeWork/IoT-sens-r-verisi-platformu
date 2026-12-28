@@ -2,3 +2,6 @@
 pytest>=8
 amqtt>=0.11        # uçtan uca testte kullanılan saf Python MQTT broker'ı
 cfn-lint>=1        # infra/template.yaml doğrulaması
+# Raporu PDF'e çevirmek için (scripts/build_report_pdf.py)
+markdown>=3.6
+pymdown-extensions>=10
