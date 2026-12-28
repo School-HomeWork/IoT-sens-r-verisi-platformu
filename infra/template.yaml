@@ -1,0 +1,488 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >
+  IoT sensor verisi platformu. Cihazlar MQTT ile AWS IoT Core'a yayin yapar;
+  bir IoT kurali her mesaji Lambda uzerinden EC2'deki InfluxDB'ye yazar, ikinci
+  kural esik asiminda Lambda + SNS ile e-posta uyarisi gonderir. Grafana ayni
+  EC2 uzerinde canli panoyu sunar.
+
+Metadata:
+  AWS::CloudFormation::Interface:
+    ParameterGroups:
+      - Label: { default: Ag }
+        Parameters: [VpcId, SubnetIds, MyIpCidr]
+      - Label: { default: Veri katmani (EC2) }
+        Parameters: [RepoUrl, RepoBranch, InstanceType, LatestAmiId, InfluxPassword, InfluxToken, GrafanaAdminPassword]
+      - Label: { default: Uyarilar }
+        Parameters: [AlertEmail, TempThreshold, HumidityThreshold, AlertCooldownSeconds]
+      - Label: { default: Maliyet }
+        Parameters: [CreateBudget, MonthlyBudgetUsd]
+
+Parameters:
+  VpcId:
+    Type: AWS::EC2::VPC::Id
+    Description: Kaynaklarin kurulacagi VPC (varsayilan VPC yeterlidir).
+  SubnetIds:
+    Type: List<AWS::EC2::Subnet::Id>
+    Description: Ayni VPC'deki genel (public) alt aglar. EC2 ilkine kurulur, Lambda hepsini kullanir.
+  MyIpCidr:
+    Type: String
+    Description: Grafana'ya erisecek genel IP adresiniz, /32 ile (ornek 85.100.20.30/32).
+    AllowedPattern: ^(\d{1,3}\.){3}\d{1,3}/(3[0-2]|[12]?\d)$
+    ConstraintDescription: CIDR biciminde olmali, ornek 85.100.20.30/32
+  RepoUrl:
+    Type: String
+    Description: Bu projenin herkese acik GitHub adresi (https://github.com/kullanici/depo.git). EC2 acilirken klonlanir.
+    AllowedPattern: ^https://[A-Za-z0-9._/-]+$
+  RepoBranch:
+    Type: String
+    Default: main
+    AllowedPattern: ^[A-Za-z0-9._/-]+$
+  InstanceType:
+    Type: String
+    Default: t3.micro
+    AllowedValues: [t3.micro, t3.small, t3.medium]
+  LatestAmiId:
+    Type: AWS::SSM::Parameter::Value<AWS::EC2::Image::Id>
+    Default: /aws/service/canonical/ubuntu/server/24.04/stable/current/amd64/hvm/ebs-gp3/ami-id
+    Description: Guncel Ubuntu 24.04 imaji (AWS'nin genel SSM parametresinden okunur).
+  InfluxPassword:
+    Type: String
+    NoEcho: true
+    MinLength: 12
+    AllowedPattern: ^[A-Za-z0-9_-]+$
+    Description: InfluxDB yonetici parolasi (harf, rakam, - ve _).
+  InfluxToken:
+    Type: String
+    NoEcho: true
+    MinLength: 32
+    AllowedPattern: ^[A-Za-z0-9_-]+$
+    Description: InfluxDB API token'i; Lambda ve Grafana bununla baglanir (openssl rand -hex 32).
+  GrafanaAdminPassword:
+    Type: String
+    NoEcho: true
+    MinLength: 12
+    AllowedPattern: ^[A-Za-z0-9_-]+$
+    Description: Grafana admin parolasi (harf, rakam, - ve _).
+  AlertEmail:
+    Type: String
+    Description: Esik uyarilarinin ve butce uyarisinin gidecegi e-posta adresi.
+    AllowedPattern: ^[^@\s]+@[^@\s]+\.[^@\s]+$
+  TempThreshold:
+    Type: Number
+    Default: 30
+    Description: Sicaklik uyari esigi (C). Bu degerin UZERI uyari uretir.
+  HumidityThreshold:
+    Type: Number
+    Default: 80
+    MinValue: 0
+    MaxValue: 100
+    Description: Nem uyari esigi (%). Bu degerin UZERI uyari uretir.
+  AlertCooldownSeconds:
+    Type: Number
+    Default: 300
+    MinValue: 0
+    Description: Ayni cihaz icin iki uyari e-postasi arasindaki en kisa sure (saniye).
+  CreateBudget:
+    Type: String
+    Default: "true"
+    AllowedValues: ["true", "false"]
+    Description: Hesap icin aylik butce uyarisi olusturulsun mu? (Ogrenci laboratuvar hesaplarinda izin yoksa false yapin.)
+  MonthlyBudgetUsd:
+    Type: Number
+    Default: 5
+    MinValue: 1
+    Description: Aylik butce siniri (USD). %80'ine ulasilinca e-posta gider.
+
+Conditions:
+  WithBudget: !Equals [!Ref CreateBudget, "true"]
+
+Resources:
+  # ---------------------------------------------------------------------------
+  # Ag: guvenlik gruplari
+  # ---------------------------------------------------------------------------
+  DataSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: InfluxDB + Grafana sunucusu
+      VpcId: !Ref VpcId
+      SecurityGroupIngress:
+        - Description: Grafana, yalnizca benim IP adresimden
+          IpProtocol: tcp
+          FromPort: 3000
+          ToPort: 3000
+          CidrIp: !Ref MyIpCidr
+      Tags:
+        - { Key: Name, Value: !Sub "${AWS::StackName}-data" }
+
+  IngestLambdaSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: Ingest Lambda - yalnizca InfluxDB icin cikis
+      VpcId: !Ref VpcId
+      SecurityGroupEgress:
+        - Description: InfluxDB HTTP API
+          IpProtocol: tcp
+          FromPort: 8086
+          ToPort: 8086
+          DestinationSecurityGroupId: !GetAtt DataSecurityGroup.GroupId
+      Tags:
+        - { Key: Name, Value: !Sub "${AWS::StackName}-ingest-lambda" }
+
+  # InfluxDB portu internete DEGIL, yalnizca ingest Lambda'sinin guvenlik grubuna aciktir.
+  InfluxFromLambdaIngress:
+    Type: AWS::EC2::SecurityGroupIngress
+    Properties:
+      GroupId: !GetAtt DataSecurityGroup.GroupId
+      Description: InfluxDB, yalnizca ingest Lambda guvenlik grubundan
+      IpProtocol: tcp
+      FromPort: 8086
+      ToPort: 8086
+      SourceSecurityGroupId: !GetAtt IngestLambdaSecurityGroup.GroupId
+
+  # ---------------------------------------------------------------------------
+  # Veri katmani: EC2 uzerinde Docker Compose ile InfluxDB + Grafana
+  # ---------------------------------------------------------------------------
+  InstanceRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal: { Service: ec2.amazonaws.com }
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        # SSH anahtari ve 22 portu yerine Session Manager ile baglanilir.
+        - !Sub arn:${AWS::Partition}:iam::aws:policy/AmazonSSMManagedInstanceCore
+
+  InstanceProfile:
+    Type: AWS::IAM::InstanceProfile
+    Properties:
+      Roles: [!Ref InstanceRole]
+
+  DataInstance:
+    Type: AWS::EC2::Instance
+    Properties:
+      ImageId: !Ref LatestAmiId
+      InstanceType: !Ref InstanceType
+      IamInstanceProfile: !Ref InstanceProfile
+      MetadataOptions:
+        HttpTokens: required # IMDSv2 zorunlu
+      NetworkInterfaces:
+        - DeviceIndex: "0"
+          SubnetId: !Select [0, !Ref SubnetIds]
+          GroupSet: [!GetAtt DataSecurityGroup.GroupId]
+          AssociatePublicIpAddress: true
+      BlockDeviceMappings:
+        - DeviceName: /dev/sda1
+          Ebs:
+            VolumeType: gp3
+            VolumeSize: 16
+            Encrypted: true
+            DeleteOnTermination: true
+      Tags:
+        - { Key: Name, Value: !Sub "${AWS::StackName}-data" }
+      UserData:
+        Fn::Base64: !Sub |
+          #!/bin/bash
+          # Kurulum kaydi: sudo cat /var/log/iot-setup.log
+          exec > >(tee /var/log/iot-setup.log) 2>&1
+          set -euxo pipefail
+          export DEBIAN_FRONTEND=noninteractive
+
+          # t3.micro 1 GB bellege sahiptir; InfluxDB + Grafana icin takas alani eklenir.
+          fallocate -l 1G /swapfile
+          chmod 600 /swapfile
+          mkswap /swapfile
+          swapon /swapfile
+          echo '/swapfile none swap sw 0 0' >> /etc/fstab
+
+          apt-get update -y
+          apt-get install -y docker.io docker-compose-v2 git
+          systemctl enable --now docker
+
+          git clone --depth 1 --branch ${RepoBranch} ${RepoUrl} /opt/iot-sensor-platform
+          cd /opt/iot-sensor-platform
+
+          umask 077
+          cat > .env <<EOF
+          INFLUX_USERNAME=admin
+          INFLUX_PASSWORD=${InfluxPassword}
+          INFLUX_TOKEN=${InfluxToken}
+          INFLUX_BIND=0.0.0.0
+          GRAFANA_ADMIN_USER=admin
+          GRAFANA_ADMIN_PASSWORD=${GrafanaAdminPassword}
+          EOF
+
+          docker compose up -d
+          echo "KURULUM TAMAM"
+
+  # ---------------------------------------------------------------------------
+  # Uyari altyapisi: SNS (e-posta) + DynamoDB (bekleme suresi durumu)
+  # ---------------------------------------------------------------------------
+  AlertTopic:
+    Type: AWS::SNS::Topic
+    Properties:
+      DisplayName: IoT Sensor Uyari
+
+  AlertEmailSubscription:
+    Type: AWS::SNS::Subscription
+    Properties:
+      TopicArn: !Ref AlertTopic
+      Protocol: email
+      Endpoint: !Ref AlertEmail
+
+  AlertStateTable:
+    Type: AWS::DynamoDB::Table
+    DeletionPolicy: Delete
+    UpdateReplacePolicy: Delete
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - { AttributeName: deviceId, AttributeType: S }
+      KeySchema:
+        - { AttributeName: deviceId, KeyType: HASH }
+
+  # ---------------------------------------------------------------------------
+  # Lambda fonksiyonlari
+  # ---------------------------------------------------------------------------
+  IngestFunctionRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal: { Service: lambda.amazonaws.com }
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        # VPC icinde calismak (ag arayuzu olusturmak) ve log yazmak icin.
+        - !Sub arn:${AWS::Partition}:iam::aws:policy/service-role/AWSLambdaVPCAccessExecutionRole
+
+  IngestLogGroup:
+    Type: AWS::Logs::LogGroup
+    DeletionPolicy: Delete
+    UpdateReplacePolicy: Delete
+    Properties:
+      LogGroupName: !Sub /aws/lambda/${AWS::StackName}-ingest
+      RetentionInDays: 14
+
+  IngestFunction:
+    Type: AWS::Lambda::Function
+    DependsOn: IngestLogGroup
+    Properties:
+      FunctionName: !Sub ${AWS::StackName}-ingest
+      Description: IoT telemetrisini InfluxDB veritabanina yazar
+      Runtime: python3.12
+      Handler: app.lambda_handler
+      Code: ../functions/ingest
+      Role: !GetAtt IngestFunctionRole.Arn
+      Timeout: 10
+      MemorySize: 128
+      # InfluxDB'nin ozel IP'sine ulasabilmek icin VPC icinde calisir.
+      VpcConfig:
+        SubnetIds: !Ref SubnetIds
+        SecurityGroupIds: [!GetAtt IngestLambdaSecurityGroup.GroupId]
+      Environment:
+        Variables:
+          INFLUX_URL: !Sub http://${DataInstance.PrivateIp}:8086
+          INFLUX_ORG: iot
+          INFLUX_BUCKET: sensors
+          INFLUX_TOKEN: !Ref InfluxToken
+
+  AlertFunctionRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal: { Service: lambda.amazonaws.com }
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - !Sub arn:${AWS::Partition}:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole
+      Policies:
+        - PolicyName: alert-least-privilege
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action: dynamodb:UpdateItem
+                Resource: !GetAtt AlertStateTable.Arn
+              - Effect: Allow
+                Action: sns:Publish
+                Resource: !Ref AlertTopic
+
+  AlertLogGroup:
+    Type: AWS::Logs::LogGroup
+    DeletionPolicy: Delete
+    UpdateReplacePolicy: Delete
+    Properties:
+      LogGroupName: !Sub /aws/lambda/${AWS::StackName}-alert
+      RetentionInDays: 14
+
+  AlertFunction:
+    Type: AWS::Lambda::Function
+    DependsOn: AlertLogGroup
+    Properties:
+      FunctionName: !Sub ${AWS::StackName}-alert
+      Description: Esik asiminda SNS ile e-posta gonderir (cihaz basina bekleme sureli)
+      Runtime: python3.12
+      Handler: app.lambda_handler
+      Code: ../functions/alert
+      Role: !GetAtt AlertFunctionRole.Arn
+      Timeout: 10
+      MemorySize: 128
+      Environment:
+        Variables:
+          ALERT_TABLE: !Ref AlertStateTable
+          ALERT_TOPIC_ARN: !Ref AlertTopic
+          TEMP_THRESHOLD: !Ref TempThreshold
+          HUMIDITY_THRESHOLD: !Ref HumidityThreshold
+          ALERT_COOLDOWN_SECONDS: !Ref AlertCooldownSeconds
+
+  # ---------------------------------------------------------------------------
+  # AWS IoT Core: cihaz politikasi ve kurallar
+  # ---------------------------------------------------------------------------
+  DevicePolicy:
+    Type: AWS::IoT::Policy
+    Properties:
+      PolicyName: !Sub ${AWS::StackName}-device
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          # Cihaz yalnizca kendi Thing adiyla baglanabilir...
+          - Effect: Allow
+            Action: iot:Connect
+            Resource: !Sub arn:${AWS::Partition}:iot:${AWS::Region}:${AWS::AccountId}:client/${!iot:Connection.Thing.ThingName}
+          # ...ve yalnizca kendi konusuna yayin yapabilir. Abone olma izni yoktur.
+          - Effect: Allow
+            Action: iot:Publish
+            Resource: !Sub arn:${AWS::Partition}:iot:${AWS::Region}:${AWS::AccountId}:topic/sensors/${!iot:Connection.Thing.ThingName}/telemetry
+
+  RuleErrorLogGroup:
+    Type: AWS::Logs::LogGroup
+    DeletionPolicy: Delete
+    UpdateReplacePolicy: Delete
+    Properties:
+      LogGroupName: !Sub /aws/iot/${AWS::StackName}-rule-errors
+      RetentionInDays: 14
+
+  RuleErrorRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal: { Service: iot.amazonaws.com }
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: write-rule-errors
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action: [logs:CreateLogStream, logs:PutLogEvents]
+                Resource: !GetAtt RuleErrorLogGroup.Arn
+
+  # Kural 1: her telemetri mesaji -> ingest Lambda -> InfluxDB
+  TelemetryRule:
+    Type: AWS::IoT::TopicRule
+    Properties:
+      RuleName: iot_sensor_telemetry_to_influx
+      TopicRulePayload:
+        Description: Tum telemetriyi InfluxDB yazan Lambda fonksiyonuna iletir
+        AwsIotSqlVersion: "2016-03-23"
+        RuleDisabled: false
+        # device_id payload'dan degil konudan alinir: cihaz baska cihaz adina veri yazamaz.
+        Sql: SELECT *, topic(2) AS device_id, timestamp() AS received_at FROM 'sensors/+/telemetry'
+        Actions:
+          - Lambda:
+              FunctionArn: !GetAtt IngestFunction.Arn
+        ErrorAction:
+          CloudwatchLogs:
+            LogGroupName: !Ref RuleErrorLogGroup
+            RoleArn: !GetAtt RuleErrorRole.Arn
+
+  TelemetryRulePermission:
+    Type: AWS::Lambda::Permission
+    Properties:
+      FunctionName: !Ref IngestFunction
+      Action: lambda:InvokeFunction
+      Principal: iot.amazonaws.com
+      SourceAccount: !Ref AWS::AccountId
+      SourceArn: !GetAtt TelemetryRule.Arn
+
+  # Kural 2: ESIK ASIMI. WHERE kosulunu saglayan mesajlar -> alert Lambda -> SNS e-posta
+  ThresholdRule:
+    Type: AWS::IoT::TopicRule
+    Properties:
+      RuleName: iot_sensor_threshold_alert
+      TopicRulePayload:
+        Description: Sicaklik veya nem esigi asildiginda uyari Lambda fonksiyonunu tetikler
+        AwsIotSqlVersion: "2016-03-23"
+        RuleDisabled: false
+        Sql: !Sub >-
+          SELECT temperature, humidity, ts, topic(2) AS device_id
+          FROM 'sensors/+/telemetry'
+          WHERE temperature > ${TempThreshold} OR humidity > ${HumidityThreshold}
+        Actions:
+          - Lambda:
+              FunctionArn: !GetAtt AlertFunction.Arn
+        ErrorAction:
+          CloudwatchLogs:
+            LogGroupName: !Ref RuleErrorLogGroup
+            RoleArn: !GetAtt RuleErrorRole.Arn
+
+  ThresholdRulePermission:
+    Type: AWS::Lambda::Permission
+    Properties:
+      FunctionName: !Ref AlertFunction
+      Action: lambda:InvokeFunction
+      Principal: iot.amazonaws.com
+      SourceAccount: !Ref AWS::AccountId
+      SourceArn: !GetAtt ThresholdRule.Arn
+
+  # ---------------------------------------------------------------------------
+  # Maliyet korumasi
+  # ---------------------------------------------------------------------------
+  MonthlyBudget:
+    Type: AWS::Budgets::Budget
+    Condition: WithBudget
+    Properties:
+      Budget:
+        BudgetName: !Sub ${AWS::StackName}-aylik
+        BudgetType: COST
+        TimeUnit: MONTHLY
+        BudgetLimit:
+          Amount: !Ref MonthlyBudgetUsd
+          Unit: USD
+      NotificationsWithSubscribers:
+        - Notification:
+            NotificationType: ACTUAL
+            ComparisonOperator: GREATER_THAN
+            Threshold: 80
+            ThresholdType: PERCENTAGE
+          Subscribers:
+            - SubscriptionType: EMAIL
+              Address: !Ref AlertEmail
+
+Outputs:
+  GrafanaUrl:
+    Description: Canli pano (kurulum bittikten birkac dakika sonra acilir)
+    Value: !Sub http://${DataInstance.PublicDnsName}:3000
+  InstanceId:
+    Description: Session Manager ile baglanmak icin EC2 kimligi
+    Value: !Ref DataInstance
+  DevicePolicyName:
+    Description: Cihaz sertifikalarina baglanacak IoT politikasi
+    Value: !Ref DevicePolicy
+  AlertTopicArn:
+    Value: !Ref AlertTopic
+  AlertStateTableName:
+    Value: !Ref AlertStateTable
+  IngestFunctionName:
+    Value: !Ref IngestFunction
+  AlertFunctionName:
+    Value: !Ref AlertFunction
