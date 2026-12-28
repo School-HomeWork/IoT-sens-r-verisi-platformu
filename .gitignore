@@ -1,0 +1,16 @@
+# Gizli bilgiler: asla commit edilmez
+.env
+.deploy-secrets
+certs/
+*.pem
+*.key
+
+# Python
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# Derleme çıktıları
+packaged.yaml
+.DS_Store

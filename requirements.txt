@@ -1,0 +1,2 @@
+# Simülatör ve yerel köprü için. Lambda fonksiyonları ek paket gerektirmez.
+paho-mqtt>=2.1,<3

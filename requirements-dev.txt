@@ -1,0 +1,4 @@
+-r requirements.txt
+pytest>=8
+amqtt>=0.11        # uçtan uca testte kullanılan saf Python MQTT broker'ı
+cfn-lint>=1        # infra/template.yaml doğrulaması
