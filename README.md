@@ -11,9 +11,9 @@ Simüle edilmiş sıcaklık ve nem sensörlerinden gelen verileri MQTT ile bulut
 | **Bulut sağlayıcı** | AWS, `eu-north-1` (Stockholm) |
 | **Teknolojiler** | MQTT, AWS IoT Core, AWS Lambda, InfluxDB 2, Grafana, DynamoDB, SNS, CloudFormation |
 
-> Bu belge aynı zamanda proje raporudur. Demo videosunun bağlantısı, rapor ve depo bağlantısıyla birlikte LMS teslim alanında verilmiştir.
+> Bu belge aynı zamanda proje raporudur. Demo videosunun bağlantısı teslim e-postasında verilmiştir.
 
-> **Durum (28.12.2026):** Sistem yerel modda (Docker) uçtan uca çalıştırılmış ve doğrulanmıştır; bu rapordaki pano görüntüleri ve ölçümler o çalıştırmadan alınmıştır. AWS hesabı yeni açıldığı için AWS'nin hesap doğrulaması sürmektedir (CloudShell bu süre içinde kullanılamıyor). AWS kurulumu doğrulama tamamlanınca yapılacak; AWS'ye ait ölçümler, konsol görüntüleri ve harcama özeti o zaman eklenecektir.
+> **Durum (30.12.2026):** Sistem yerel modda (Docker) uçtan uca çalıştırılmış ve doğrulanmıştır; bu rapordaki pano görüntüleri ve ölçümler o çalıştırmadan alınmıştır. AWS hesabı yeni açıldığı için AWS'nin hesap doğrulaması 30.12.2026 itibarıyla hâlâ sürmektedir (CloudShell bu süre içinde kullanılamıyor). AWS kurulumu doğrulama tamamlanınca yapılacak; AWS'ye ait ölçümler, konsol görüntüleri ve harcama özeti o zaman eklenecektir.
 
 ## İçindekiler
 
@@ -388,6 +388,7 @@ Gözlemler:
 - **Mesaj kaybı yok:** 360 mesajın tamamı veritabanına yazıldı; hiçbir cihazın sıra numarasında boşluk yok. Çalıştırmanın tamamında köprü 525 ölçüm yazdı, hiçbirini reddetmedi.
 - **Gecikme:** Ölçüm anından veritabanına yazmaya kadar geçen süre ortanca 2–9 ms, en yüksek 49 ms. Bu değerler aynı makinedeki yerel ağ içindir; AWS'de internet üzerinden TLS bağlantısı ve Lambda çağrısı ekleneceği için daha yüksek olması beklenir.
 - **Uyarı kuralı:** `dev-02` 60 saniye boyunca (12 ölçüm) eşiğin üstünde kaldı ve tam olarak bir uyarı üretildi; bekleme süresi çalışıyor.
+- **Uzun çalışma (30.12.2026):** Konteynerler iki gün açık bırakıldı. Bu sürede cihaz başına 12.122, toplam 36.366 mesaj yazıldı; sıra numaralarında boşluk yok (kayıp %0), köprü hiçbir mesajı reddetmedi. Bilgisayar uykudayken yayın durduğu için süre kesintisiz değildir.
 - **Pano:** Veri kaynağı ve pano elle kurulum yapılmadan otomatik yüklendi; panellerin tamamı veri gösterdi (bkz. [Canlı panel](#6-canlı-panel)).
 - **Bellek kullanımı:** InfluxDB yaklaşık 88 MB, Grafana yaklaşık 93 MB. İkisi birlikte 1 GB bellekli bir t3.micro sunucuya sığar.
 
@@ -478,7 +479,7 @@ Yerel modda çalışan konteynerleri ve verilerini silmek için: `docker compose
 
 Bu projede yapay zekâ aracı olarak **Anthropic Claude (Claude Code)** kullanılmıştır.
 
-**Yapay zekâ ile üretilenler:** mimari tasarım önerisi; simülatör, Lambda fonksiyonları ve yerel köprünün kaynak kodu; CloudFormation şablonu ve kurulum/temizlik betikleri; Grafana pano tanımı; otomatik testler; mimari diyagram ve bu raporun taslağı. Bölüm 10.2'deki yerel çalıştırma, ölçümler ve pano ekran görüntüleri de yapay zekâ aracı tarafından alınmıştır.
+**Yapay zekâ ile üretilenler:** mimari tasarım önerisi; simülatör, Lambda fonksiyonları ve yerel köprünün kaynak kodu; CloudFormation şablonu ve kurulum/temizlik betikleri; Grafana pano tanımı; otomatik testler; mimari diyagram, bu raporun taslağı, demo videosunun görüntüleri ve anlatım metni. Bölüm 10.2'deki yerel çalıştırma, ölçümler ve pano ekran görüntüleri de yapay zekâ aracı tarafından alınmıştır.
 
 **Öğrencinin kendi yaptıkları:** GitHub deposunun açılması; AWS hesabının açılması ve konsola giriş; AWS hesap doğrulaması beklenirken yerel modla ara teslim yapılması kararı; yerel çalıştırma için gereken araçların kendi bilgisayarıma kurulmasının onaylanması; demo videosunun kendi sesimle anlatımı ve projenin teslimi.
 
